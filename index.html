@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invertebrate Quest: Quantum Ecosystem Arena</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #070a13;
+            overflow: hidden;
+            user-select: none;
+        }
+        .heading-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+        .page-screen {
+            transition: opacity 0.35s ease, transform 0.35s ease;
+        }
+        .hide-screen {
+            display: none !important;
+            opacity: 0;
+            transform: scale(0.97);
+            pointer-events: none;
+        }
+        .glow-emerald {
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+        }
+        .glow-blue {
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+        }
+        .glow-red {
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.5);
+        }
+        .glow-amber {
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.5);
+        }
+        /* Tutorial canvas styling */
+        #tutorialCanvas {
+            background: #060911;
+            border-radius: 12px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col justify-between select-none">
+
+    <script>
+        // 8-bit sound engine (unchanged)
+        class SynthEngine {
+            constructor() {
+                this.ctx = null;
+                this.isMuted = false;
+                this.bgmInterval = null;
+                this.beatCount = 0;
+                this.progression = [
+                    [40, 47, 52],
+                    [36, 43, 48],
+                    [38, 45, 50],
+                    [35, 42, 47]
+                ];
+            }
+            init() { if (!this.ctx) { this.ctx = new(window.AudioContext || window.webkitAudioContext)(); } if (this.ctx.state === 'suspended') { this.ctx.resume(); } }
+            toggleMute() { this.isMuted = !this.isMuted; if (this.isMuted) this.stopBGM(); else this.startBGM(); return this.isMuted; }
+            playHarvestSound() { if (this.isMuted) return; this.init(); const now = this.ctx.currentTime; const osc = this.ctx.createOscillator(), gain = this.ctx.createGain(); osc.type = 'triangle'; osc.frequency.setValueAtTime(350, now); osc.frequency.exponentialRampToValueAtTime(1400, now + 0.12); gain.gain.setValueAtTime(0.12, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.12); osc.connect(gain); gain.connect(this.ctx.destination); osc.start(now); osc.stop(now + 0.12); }
+            playCrashSound() { if (this.isMuted) return; this.init(); const now = this.ctx.currentTime; const bufferSize = this.ctx.sampleRate * 0.35; const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate); const data = buffer.getChannelData(0); for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1; const noise = this.ctx.createBufferSource(); noise.buffer = buffer; const filter = this.ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.setValueAtTime(900, now); filter.frequency.exponentialRampToValueAtTime(40, now + 0.3); const gain = this.ctx.createGain(); gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35); noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination); noise.start(now); noise.stop(now + 0.35); }
+            playLevelUpSound() { if (this.isMuted) return; this.init(); const now = this.ctx.currentTime; [261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50].forEach((f, i) => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, now + i * 0.05); g.gain.setValueAtTime(0.08, now + i * 0.05); g.gain.linearRampToValueAtTime(0.001, now + i * 0.05 + 0.18); o.connect(g); g.connect(this.ctx.destination); o.start(now + i * 0.05); o.stop(now + i * 0.05 + 0.18); }); }
+            playGameOverSound() { if (this.isMuted) return; this.init(); const now = this.ctx.currentTime; [311.13, 277.18, 246.94, 207.65, 164.81].forEach((f, i) => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, now + i * 0.12); g.gain.setValueAtTime(0.12, now + i * 0.12); g.gain.linearRampToValueAtTime(0.001, now + i * 0.12 + 0.25); o.connect(g); g.connect(this.ctx.destination); o.start(now + i * 0.12); o.stop(now + i * 0.12 + 0.25); }); }
+            startBGM() { if (this.isMuted) return; this.stopBGM(); this.init(); const tempoMap = [300, 240, 175]; const intervalSpeed = tempoMap[gameState.level - 1] || 300; this.bgmInterval = setInterval(() => { const now = this.ctx.currentTime; const chordIndex = Math.floor(this.beatCount / 8) % this.progression.length; const activeChord = this.progression[chordIndex]; const rootFreq = this.midiToFreq(activeChord[0]); const oscB = this.ctx.createOscillator(), gainB = this.ctx.createGain(); oscB.type = 'triangle'; oscB.frequency.setValueAtTime(rootFreq, now); gainB.gain.setValueAtTime(0.08, now); gainB.gain.exponentialRampToValueAtTime(0.001, now + 0.35); oscB.connect(gainB); gainB.connect(this.ctx.destination); oscB.start(now); oscB.stop(now + 0.35); if (this.beatCount % 2 === 0 && Math.random() > 0.2) { const chordNoteFreq = this.midiToFreq(activeChord[Math.floor(Math.random() * activeChord.length)] + 24); const oscM = this.ctx.createOscillator(), gainM = this.ctx.createGain(); oscM.type = 'sine'; oscM.frequency.setValueAtTime(chordNoteFreq, now); gainM.gain.setValueAtTime(0.03, now); gainM.gain.exponentialRampToValueAtTime(0.001, now + 0.2); oscM.connect(gainM); gainM.connect(this.ctx.destination); oscM.start(now); oscM.stop(now + 0.2); } this.beatCount++; }, intervalSpeed); }
+            stopBGM() { if (this.bgmInterval) { clearInterval(this.bgmInterval); this.bgmInterval = null; } }
+            midiToFreq(note) { return 440 * Math.pow(2, (note - 69) / 12); }
+        }
+        const sound = new SynthEngine();
+    </script>
+
+    <script>
+        const BIOLOGY_DATA = {
+            unsegmented: [{ name: 'Sponge', icon: '🧽', category: 'unsegmented', legStatus: 'none' }, { name: 'Sea Anemone', icon: '🌸', category: 'unsegmented', legStatus: 'none' }, { name: 'Corals', icon: '🪸', category: 'unsegmented', legStatus: 'none' }, { name: 'Planaria', icon: '🪱', category: 'unsegmented', legStatus: 'none' }, { name: 'Snail', icon: '🐌', category: 'unsegmented', legStatus: 'none' }],
+            segmented: [{ name: 'Earthworm', icon: '🪱', category: 'segmented', legStatus: 'none' }, { name: 'Leech', icon: '🩸', category: 'segmented', legStatus: 'none' }],
+            insects: [{ name: 'Ant', icon: '🐜', category: 'insects', legStatus: '3pairs' }, { name: 'Butterfly', icon: '🦋', category: 'insects', legStatus: '3pairs' }, { name: 'Cockroach', icon: '🪳', category: 'insects', legStatus: '3pairs' }],
+            arthropods: [{ name: 'Crab', icon: '🦀', category: 'arthropods', legStatus: 'more' }, { name: 'Spider', icon: '🕷️', category: 'arthropods', legStatus: 'more' }, { name: 'Centipede', icon: '🦂', category: 'arthropods', legStatus: 'more' }, { name: 'Scorpion', icon: '🦂', category: 'arthropods', legStatus: 'more' }]
+        };
+        const ALL_SPECIMENS = [...BIOLOGY_DATA.unsegmented, ...BIOLOGY_DATA.segmented, ...BIOLOGY_DATA.insects, ...BIOLOGY_DATA.arthropods];
+    </script>
+
+    <header class="bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 py-3 px-6 shadow-md z-30 sticky top-0">
+        <div class="max-w-6xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-gradient-to-tr from-cyan-500 to-purple-600 p-2.5 rounded-xl shadow-lg animate-pulse"><i class="fa-solid fa-shuttle-space text-2xl text-slate-100"></i></div>
+                <div>
+                    <h1 class="heading-font text-xl md:text-2xl font-black tracking-tight bg-gradient-to-r from-cyan-400 to-indigo-400 bg-clip-text text-transparent">Invertebrate Quest</h1>
+                    <p class="text-[10px] text-slate-500 font-bold uppercase tracking-wider hidden sm:block">Tactile Ecosystem Harvester • Chapter 1.2</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <button onclick="toggleSound()" id="soundBtn" class="text-slate-300 hover:text-white transition p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg"><i id="soundIcon" class="fa-solid fa-volume-high text-cyan-400"></i></button>
+                <div class="text-xs text-slate-400 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-lg hidden md:block font-mono">Syllabus Key: <span class="text-indigo-400 font-bold">image_b1768a.jpg</span></div>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow flex items-center justify-center p-2 relative overflow-hidden">
+        <!-- Start Screen -->
+        <div id="startScreen" class="page-screen w-full max-w-2xl bg-slate-950/80 backdrop-blur-md border border-slate-800/80 rounded-3xl p-6 md:p-8 shadow-2xl flex flex-col items-center text-center z-10">
+            <div class="relative mb-6"><div class="text-7xl animate-bounce">🛸</div><div class="absolute -top-1 -right-3 text-3xl animate-pulse">🦋</div><div class="absolute -bottom-1 -left-4 text-3xl animate-pulse">🦀</div></div>
+            <h2 class="heading-font text-3xl md:text-5xl font-black mb-3 tracking-wide text-white uppercase">QUANTUM HARVESTER</h2>
+            <p class="text-slate-400 text-sm md:text-base max-w-md mb-6">Steer your research ship with mouse/touch. Capture falling invertebrates by matching shield beam color with classification traits per <strong class="text-indigo-300">image_b1768a.jpg</strong>. <span class="block mt-2 font-bold text-amber-400"><i class="fa-solid fa-gauge-high"></i> Speed increases dynamically!</span></p>
+            <div class="flex flex-col sm:flex-row gap-3 w-full max-w-md justify-center">
+                <button onclick="startGame()" class="bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-white font-extrabold text-lg py-3.5 px-8 rounded-xl shadow-lg transition transform active:scale-95 flex items-center justify-center gap-2"><i class="fa-solid fa-bolt"></i> Launch Reactor</button>
+                <button onclick="openTutorial()" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-white font-semibold text-sm py-3.5 px-6 rounded-xl transition flex items-center justify-center gap-2"><i class="fa-solid fa-circle-play text-cyan-400"></i> Tutorial</button>
+            </div>
+        </div>
+
+        <!-- Tutorial Modal (Video Player with Canvas Animation) -->
+        <div id="tutorialModal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex items-center justify-center p-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+                <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/80">
+                    <div class="flex items-center gap-2.5">
+                        <i class="fa-solid fa-circle-play text-cyan-400 text-xl"></i>
+                        <h3 class="heading-font text-lg font-black text-white">Graphic Video Tutorial</h3>
+                    </div>
+                    <button onclick="closeTutorial()" class="text-slate-400 hover:text-white transition p-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="p-5 flex flex-col gap-4 flex-grow overflow-hidden">
+                    <!-- Chapter buttons -->
+                    <div class="flex flex-wrap gap-2" id="tutorialChapters">
+                        <button onclick="tutorialJumpTo(0)" id="chBtn0" class="tut-chapter-btn text-[10px] px-3 py-1.5 rounded-full bg-cyan-500 text-slate-950 font-black border border-cyan-400 transition">1. Steering</button>
+                        <button onclick="tutorialJumpTo(5)" id="chBtn1" class="tut-chapter-btn text-[10px] px-3 py-1.5 rounded-full bg-slate-950 text-slate-400 border border-slate-800 transition">2. Beam Switch</button>
+                        <button onclick="tutorialJumpTo(10)" id="chBtn2" class="tut-chapter-btn text-[10px] px-3 py-1.5 rounded-full bg-slate-950 text-slate-400 border border-slate-800 transition">3. Match / Collect</button>
+                        <button onclick="tutorialJumpTo(16)" id="chBtn3" class="tut-chapter-btn text-[10px] px-3 py-1.5 rounded-full bg-slate-950 text-slate-400 border border-slate-800 transition">4. Wrong Beam</button>
+                        <button onclick="tutorialJumpTo(22)" id="chBtn4" class="tut-chapter-btn text-[10px] px-3 py-1.5 rounded-full bg-slate-950 text-slate-400 border border-slate-800 transition">5. Speed Levels</button>
+                    </div>
+
+                    <!-- Video display (canvas animation) -->
+                    <div class="relative w-full rounded-2xl overflow-hidden border border-slate-800 bg-slate-950/90 flex-grow min-h-[320px] flex flex-col shadow-inner">
+                        <canvas id="tutorialCanvas" class="w-full h-full block"></canvas>
+                        <div class="absolute inset-0 pointer-events-none flex items-start justify-center pt-3">
+                            <span id="tutorialOverlayText" class="bg-black/60 text-white text-xs px-3 py-1 rounded-full font-bold shadow"></span>
+                        </div>
+                        <div class="space-y-2 p-3 z-10 bg-slate-950/60">
+                            <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden cursor-pointer" id="tutProgBar" onclick="handleTutorialProgressBarClick(event)">
+                                <div id="tutorialProgress" class="bg-gradient-to-r from-cyan-400 to-indigo-500 h-full w-0 transition-all duration-100"></div>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-3">
+                                    <button onclick="togglePlayTutorial()" id="tutorialPlayBtn" class="text-slate-300 hover:text-cyan-400 transition"><i class="fa-solid fa-play text-lg"></i></button>
+                                    <button onclick="restartTutorial()" class="text-slate-400 hover:text-white transition"><i class="fa-solid fa-rotate-left text-sm"></i></button>
+                                    <span id="slideStatusTitle" class="text-xs font-bold text-slate-300">Playing video...</span>
+                                </div>
+                                <span id="tutorialTimer" class="font-mono text-xs text-slate-400">0:00 / 0:30</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-3 border-t border-slate-800 bg-slate-950/70 flex justify-end">
+                    <button onclick="closeTutorial()" class="bg-gradient-to-r from-cyan-500 to-indigo-500 text-slate-950 font-black py-2 px-5 rounded-lg text-xs">Enter Game</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Screen (unchanged) -->
+        <div id="gameScreen" class="page-screen hide-screen w-full max-w-5xl flex flex-col gap-3 relative z-10 h-full">
+            <div class="grid grid-cols-3 items-center bg-slate-950/90 border border-slate-800/80 rounded-2xl p-4 shadow-xl">
+                <div class="flex flex-col gap-0.5"><span id="gameLevelBadge" class="text-[10px] bg-gradient-to-r from-cyan-500 to-indigo-600 text-slate-100 font-extrabold px-2 py-0.5 rounded-md w-max tracking-wider">LEVEL 1</span><span id="scoreText" class="text-lg md:text-xl font-black font-mono text-cyan-400">0000 PTS</span></div>
+                <div class="flex flex-col items-center"><span class="text-[10px] text-slate-500 uppercase tracking-widest font-black">ACTIVE REACTOR FILTER</span><div id="activeFilterBadge" class="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black transition-all duration-300"><span id="filterDot" class="w-2.5 h-2.5 rounded-full inline-block animate-ping"></span><span id="filterLabel">EMERALD [NO LEGS]</span></div></div>
+                <div class="flex items-center justify-end gap-3 md:gap-6"><div class="flex items-center gap-1.5"><div id="life1" class="text-red-500 text-lg"><i class="fa-solid fa-heart"></i></div><div id="life2" class="text-red-500 text-lg"><i class="fa-solid fa-heart"></i></div><div id="life3" class="text-red-500 text-lg"><i class="fa-solid fa-heart"></i></div></div><button onclick="pauseGame()" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-xl text-xs flex items-center gap-1 transition"><i class="fa-solid fa-pause"></i> Pause</button></div>
+            </div>
+            <div class="relative w-full h-[50vh] min-h-[350px] md:h-[55vh] bg-slate-950/90 border-2 border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+                <canvas id="physicsCanvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
+                <div id="canvasFlash" class="absolute inset-x-0 top-3 text-center pointer-events-none opacity-0 transform -translate-y-2 transition-all duration-300 z-25"><span id="canvasFlashText" class="px-4 py-1.5 rounded-full text-xs font-bold shadow-lg border">Ready!</span></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-950/90 border border-slate-800/80 rounded-2xl p-4 shadow-xl text-xs">
+                <div class="flex flex-col justify-center bg-indigo-950/15 p-3 rounded-xl border border-indigo-900/30"><span class="text-[9px] text-indigo-400 font-bold uppercase tracking-wider mb-1 font-mono">MISSION PARAMETERS</span><div id="levelDirectivesText" class="text-slate-300 leading-tight"></div></div>
+                <div class="grid grid-cols-3 gap-2 bg-slate-900/60 p-3 rounded-xl border border-slate-800/80 items-center text-center font-mono"><div class="flex flex-col"><span class="text-[8px] text-slate-500 uppercase">BASE SPEED</span><span id="hudSpeedMultiplier" class="text-yellow-400 font-bold text-sm">1.0x</span></div><div class="flex flex-col border-x border-slate-800"><span class="text-[8px] text-slate-500 uppercase">ACCELERATION</span><span id="hudIntraAcceleration" class="text-orange-400 font-bold text-sm">+0%</span></div><div class="flex flex-col"><span class="text-[8px] text-slate-500 uppercase">TOTAL SPEED</span><span id="hudTotalVelocity" class="text-cyan-400 font-bold text-sm">1.0x</span></div></div>
+                <div class="flex items-center justify-between bg-slate-900/50 border border-slate-800 p-3 rounded-xl"><div class="text-left space-y-1"><span class="text-[9px] text-slate-500 font-bold uppercase tracking-wider font-mono">CONTROLS INFO</span><div class="text-slate-300 text-[11px]">Move mouse/finger to steer.<br>Spacebar or Click to switch filter.</div></div><div class="text-right border-l border-slate-800 pl-3"><span class="text-[9px] text-slate-500 font-bold uppercase tracking-wider font-mono block">HARVESTED</span><span id="harvestCounter" class="text-emerald-400 font-black text-lg font-mono">0/8</span></div></div>
+            </div>
+        </div>
+
+        <!-- Pause Modal & End Screen (identical to original) -->
+        <div id="pauseModal" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 max-w-sm w-full text-center shadow-2xl space-y-6">
+                <div class="mx-auto w-16 h-16 rounded-full bg-yellow-500/10 border border-yellow-500/30 flex items-center justify-center text-yellow-400 text-2xl animate-pulse"><i class="fa-solid fa-pause"></i></div>
+                <div><h3 class="heading-font text-2xl font-black text-white">Simulation Paused</h3><p class="text-slate-400 text-xs mt-1">Classification matrix suspended</p></div>
+                <div class="space-y-3">
+                    <button onclick="resumeGame()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold py-3 rounded-xl transition flex items-center justify-center gap-2"><i class="fa-solid fa-play"></i> Resume Harvesting</button>
+                    <button onclick="toggleSound()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2"><i id="pauseSoundIcon" class="fa-solid fa-volume-high"></i><span id="pauseSoundText">Mute Audio</span></button>
+                    <button onclick="abortToMenu()" class="w-full bg-slate-950 hover:bg-red-950 hover:text-red-300 text-slate-400 font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2"><i class="fa-solid fa-house"></i> Return to Main Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="endScreen" class="page-screen hide-screen w-full max-w-2xl bg-slate-950/90 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl flex flex-col items-center z-10">
+            <div id="endIconContainer" class="w-20 h-20 rounded-full flex items-center justify-center text-4xl mb-4">🏆</div>
+            <h2 id="endTitle" class="heading-font text-3xl md:text-4xl font-extrabold text-white text-center">Ecosystem Harvest Concluded</h2>
+            <p id="endSubtitle" class="text-slate-400 text-xs md:text-sm text-center mt-1 max-w-md">Your sorting and piloting abilities have been recorded.</p>
+            <div class="grid grid-cols-2 gap-4 w-full max-w-md my-5"><div class="bg-slate-900 border border-slate-800 p-4 rounded-xl text-center"><span class="text-slate-400 text-xs uppercase tracking-wider block font-mono">Harvest Score</span><span id="endScoreVal" class="heading-font text-2xl md:text-3xl font-extrabold text-cyan-400 font-mono">0 pts</span></div><div class="bg-slate-900 border border-slate-800 p-4 rounded-xl text-center"><span class="text-slate-400 text-xs uppercase tracking-wider block font-mono">Reactor Stage</span><span id="endLevelVal" class="heading-font text-2xl md:text-3xl font-extrabold text-indigo-400 font-mono">Level 1</span></div></div>
+            <div class="w-full max-w-md bg-slate-900/60 rounded-xl p-4 border border-slate-800 space-y-3 mb-6"><h4 class="font-bold text-xs text-slate-300 uppercase tracking-widest flex items-center gap-1.5 font-mono"><i class="fa-solid fa-graduation-cap text-yellow-400"></i> Biological Performance Report</h4><div id="endReportText" class="text-xs text-slate-400 leading-relaxed">Analyzing flight records...</div><div id="mistakesSection" class="hidden"><div class="text-[10px] text-red-400 font-bold uppercase tracking-wider mb-1.5 font-mono">Flagged Species for Revision:</div><div id="mistakesList" class="flex flex-col gap-1 max-h-32 overflow-y-auto pr-1"></div></div></div>
+            <div class="flex flex-col sm:flex-row gap-3 w-full max-w-md">
+                <button onclick="startGame()" class="flex-1 bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-white font-black py-3 px-6 rounded-xl transition flex items-center justify-center gap-2 shadow-lg"><i class="fa-solid fa-rotate-right"></i> Pilot Again</button>
+                <button onclick="openTutorial()" class="bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold py-3 px-6 rounded-xl transition flex items-center justify-center gap-2 border border-slate-800"><i class="fa-solid fa-circle-question"></i> Open Tutorial</button>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-slate-950/80 border-t border-slate-900/90 py-4 px-6 text-center text-[11px] text-slate-500 relative z-30">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-2"><p>© 2026 Invertebrate Quest. Dynamic physics gameplay.</p><p>Biology Chapter 1.2 curriculum standards.</p></div>
+    </footer>
+
+    <script>
+        // ---------- TUTORIAL CANVAS ANIMATION ENGINE ----------
+        const tutorialCanvas = document.getElementById('tutorialCanvas');
+        const tctx = tutorialCanvas.getContext('2d');
+        let tWidth, tHeight;
+
+        function resizeTutorialCanvas() {
+            const parent = tutorialCanvas.parentElement;
+            if (!parent) return;
+            tWidth = parent.clientWidth;
+            tHeight = parent.clientHeight - 60; // minus controls
+            tutorialCanvas.width = tWidth;
+            tutorialCanvas.height = tHeight;
+        }
+        window.addEventListener('resize', resizeTutorialCanvas);
+
+        // Tutorial state
+        let tutorialAnim = {
+            currentTime: 0,        // seconds
+            duration: 30,          // total video length in seconds
+            isPlaying: false,
+            animFrameId: null,
+            lastTimestamp: 0,
+            ship: { x: 0, y: 0, targetX: 0, targetY: 0, beam: 'green' },
+            specimens: [],         // { x, y, icon, beamRequired, captured, wrong }
+            particles: [],
+            overlayText: '',
+            overlayTimer: 0
+        };
+
+        // Define scripted keyframes for the tutorial animation
+        const tutorialScript = [
+            // At time 0s: show ship moving to intercept snail (green)
+            { time: 0, action: 'showText', text: 'Steer ship with mouse/touch' },
+            { time: 0.5, action: 'shipMove', x: 0.3, y: 0.6 },
+            { time: 1.5, action: 'spawnSpecimen', icon: '🐌', beam: 'green', x: 0.35, fallTime: 3 },
+            { time: 2.5, action: 'showText', text: 'Match GREEN beam for NO LEGS' },
+            { time: 4.0, action: 'clearText' },
+            { time: 5.0, action: 'showText', text: 'Click / Space to switch beam' },
+            { time: 5.5, action: 'switchBeam', beam: 'blue' },
+            { time: 6.0, action: 'spawnSpecimen', icon: '🦀', beam: 'blue', x: 0.5, fallTime: 3 },
+            { time: 7.0, action: 'showText', text: 'BLUE captures CRAB (more legs)' },
+            { time: 8.5, action: 'clearText' },
+            { time: 10.0, action: 'showText', text: 'Success! +25 x Level points' },
+            { time: 11.0, action: 'clearText' },
+            { time: 12.0, action: 'spawnSpecimen', icon: '🐜', beam: 'green', x: 0.6, fallTime: 3 },
+            { time: 13.0, action: 'showText', text: 'Ant has 3 leg pairs -> GREEN' },
+            { time: 14.5, action: 'clearText' },
+            { time: 16.0, action: 'showText', text: 'Wrong beam = lose a life!' },
+            { time: 16.5, action: 'switchBeam', beam: 'blue' },
+            { time: 17.0, action: 'spawnSpecimen', icon: '🕷️', beam: 'green', x: 0.4, fallTime: 2.5 }, // spider needs green? Actually spider needs blue in Level 1 (has legs). We'll make it a wrong match.
+            { time: 18.5, action: 'clearText' },
+            { time: 20.0, action: 'showText', text: 'Red flash! Life lost' },
+            { time: 21.0, action: 'clearText' },
+            { time: 22.0, action: 'showText', text: 'Speed increases every level' },
+            { time: 23.0, action: 'spawnSpecimen', icon: '🪱', beam: 'green', x: 0.7, fallTime: 1.5, speed: 2 },
+            { time: 24.5, action: 'showText', text: 'Faster falls & more complex rules' },
+            { time: 26.0, action: 'clearText' },
+            { time: 27.0, action: 'showText', text: 'Collect 8 to advance' },
+            { time: 28.5, action: 'clearText' },
+            { time: 29.5, action: 'end' }
+        ];
+
+        function runTutorialScript(time) {
+            // Process events up to current time (simple linear search, fine for this few events)
+            for (let evt of tutorialScript) {
+                if (evt.time > time) break;
+                // ensure event only processed once? We'll just apply continuously where needed.
+                // We'll handle continuous actions like shipMove via interpolated state.
+                // For one-shot events, we can set flags. Simpler: we'll just set ship target, beam, etc. directly.
+                if (evt.action === 'shipMove') {
+                    tutorialAnim.ship.targetX = evt.x * tWidth;
+                    tutorialAnim.ship.targetY = evt.y * tHeight;
+                } else if (evt.action === 'switchBeam') {
+                    tutorialAnim.ship.beam = evt.beam;
+                } else if (evt.action === 'showText') {
+                    tutorialAnim.overlayText = evt.text;
+                    tutorialAnim.overlayTimer = 2; // display for 2 seconds
+                } else if (evt.action === 'clearText') {
+                    tutorialAnim.overlayText = '';
+                } else if (evt.action === 'spawnSpecimen') {
+                    // Prevent spawning if already past its fall time? We'll add specimens that are active.
+                    const spec = {
+                        x: evt.x * tWidth,
+                        y: -30,
+                        icon: evt.icon,
+                        beamRequired: evt.beam,
+                        startTime: evt.time,
+                        fallDuration: evt.fallTime || 3,
+                        speed: evt.speed || 1,
+                        captured: false,
+                        wrong: false,
+                        removed: false
+                    };
+                    tutorialAnim.specimens.push(spec);
+                }
+            }
+
+            // Update ship position (smooth follow)
+            tutorialAnim.ship.x += (tutorialAnim.ship.targetX - tutorialAnim.ship.x) * 0.1;
+            tutorialAnim.ship.y += (tutorialAnim.ship.targetY - tutorialAnim.ship.y) * 0.1;
+
+            // Update specimens
+            for (let s of tutorialAnim.specimens) {
+                if (s.removed) continue;
+                const elapsed = time - s.startTime;
+                if (elapsed < 0) continue;
+                const progress = elapsed / s.fallDuration;
+                s.y = -30 + progress * (tHeight + 60) * s.speed;
+                // Check collision with ship
+                const dx = s.x - tutorialAnim.ship.x;
+                const dy = s.y - tutorialAnim.ship.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < 40 && !s.captured && !s.wrong) {
+                    if (tutorialAnim.ship.beam === s.beamRequired) {
+                        s.captured = true;
+                        // spawn success particles
+                        for (let i=0; i<8; i++) tutorialAnim.particles.push({x: s.x, y: s.y, vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4, life: 1, color: '#10b981'});
+                    } else {
+                        s.wrong = true;
+                        for (let i=0; i<12; i++) tutorialAnim.particles.push({x: s.x, y: s.y, vx: (Math.random()-0.5)*5, vy: (Math.random()-0.5)*5, life: 1, color: '#ef4444'});
+                    }
+                }
+                // Remove if off screen or captured/wrong after short display
+                if (s.y > tHeight + 50 || s.captured || s.wrong) {
+                    if (s.captured || s.wrong) {
+                        // keep for 0.5s then remove
+                        if (!s._delay) s._delay = time;
+                        if (time - s._delay > 0.5) s.removed = true;
+                    } else {
+                        s.removed = true;
+                    }
+                }
+            }
+            tutorialAnim.specimens = tutorialAnim.specimens.filter(s => !s.removed);
+
+            // Update particles
+            for (let p of tutorialAnim.particles) {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+            }
+            tutorialAnim.particles = tutorialAnim.particles.filter(p => p.life > 0);
+
+            // Overlay text timer
+            if (tutorialAnim.overlayText && tutorialAnim.overlayTimer > 0) {
+                tutorialAnim.overlayTimer -= 0.016;
+            } else {
+                tutorialAnim.overlayText = '';
+            }
+        }
+
+        function drawTutorialFrame() {
+            if (!tWidth || !tHeight) return;
+            tctx.clearRect(0, 0, tWidth, tHeight);
+            // Background grid
+            tctx.fillStyle = '#060911';
+            tctx.fillRect(0, 0, tWidth, tHeight);
+            tctx.strokeStyle = '#0e1424';
+            tctx.lineWidth = 1;
+            for (let i = 0; i < tWidth; i += 40) { tctx.beginPath(); tctx.moveTo(i, 0); tctx.lineTo(i, tHeight); tctx.stroke(); }
+            for (let j = 0; j < tHeight; j += 40) { tctx.beginPath(); tctx.moveTo(0, j); tctx.lineTo(tWidth, j); tctx.stroke(); }
+
+            // Draw ship
+            const ship = tutorialAnim.ship;
+            tctx.save();
+            tctx.beginPath();
+            tctx.arc(ship.x, ship.y, 25, 0, Math.PI*2);
+            tctx.fillStyle = '#1e1b4b';
+            tctx.strokeStyle = ship.beam === 'green' ? '#10b981' : '#3b82f6';
+            tctx.lineWidth = 3;
+            tctx.shadowColor = tctx.strokeStyle;
+            tctx.shadowBlur = 12;
+            tctx.fill();
+            tctx.stroke();
+            tctx.font = '20px "Font Awesome 6 Free"';
+            tctx.fillStyle = '#fff';
+            tctx.fontWeight = '900';
+            tctx.textAlign = 'center';
+            tctx.textBaseline = 'middle';
+            tctx.fillText('\uf0e7', ship.x, ship.y);
+            tctx.restore();
+
+            // Draw specimens
+            for (let s of tutorialAnim.specimens) {
+                if (s.removed) continue;
+                tctx.save();
+                tctx.font = '30px "Inter"';
+                tctx.textAlign = 'center';
+                tctx.textBaseline = 'middle';
+                tctx.fillText(s.icon, s.x, s.y);
+                if (s.captured) {
+                    tctx.fillStyle = 'rgba(16,185,129,0.8)';
+                    tctx.beginPath(); tctx.arc(s.x, s.y, 25, 0, Math.PI*2); tctx.fill();
+                } else if (s.wrong) {
+                    tctx.fillStyle = 'rgba(239,68,68,0.8)';
+                    tctx.beginPath(); tctx.arc(s.x, s.y, 25, 0, Math.PI*2); tctx.fill();
+                }
+                tctx.restore();
+            }
+
+            // Draw particles
+            for (let p of tutorialAnim.particles) {
+                tctx.save();
+                tctx.globalAlpha = p.life;
+                tctx.fillStyle = p.color;
+                tctx.beginPath(); tctx.arc(p.x, p.y, 3, 0, Math.PI*2); tctx.fill();
+                tctx.restore();
+            }
+
+            // Overlay text
+            if (tutorialAnim.overlayText) {
+                document.getElementById('tutorialOverlayText').innerText = tutorialAnim.overlayText;
+                document.getElementById('tutorialOverlayText').style.display = 'block';
+            } else {
+                document.getElementById('tutorialOverlayText').style.display = 'none';
+            }
+        }
+
+        function tutorialAnimationLoop(timestamp) {
+            if (!tutorialAnim.isPlaying) return;
+            if (!tutorialAnim.lastTimestamp) tutorialAnim.lastTimestamp = timestamp;
+            const delta = (timestamp - tutorialAnim.lastTimestamp) / 1000;
+            tutorialAnim.lastTimestamp = timestamp;
+            tutorialAnim.currentTime += delta;
+            if (tutorialAnim.currentTime >= tutorialAnim.duration) {
+                tutorialAnim.currentTime = 0; // loop
+            }
+            runTutorialScript(tutorialAnim.currentTime);
+            drawTutorialFrame();
+            updateTutorialUI();
+            tutorialAnim.animFrameId = requestAnimationFrame(tutorialAnimationLoop);
+        }
+
+        function updateTutorialUI() {
+            const pct = (tutorialAnim.currentTime / tutorialAnim.duration) * 100;
+            document.getElementById('tutorialProgress').style.width = pct + '%';
+            const mins = Math.floor(tutorialAnim.currentTime / 60);
+            const secs = Math.floor(tutorialAnim.currentTime % 60);
+            document.getElementById('tutorialTimer').innerText = `${mins}:${secs.toString().padStart(2,'0')} / 0:30`;
+            // Highlight chapter buttons based on current time
+            const chapters = [0,5,10,16,22];
+            const btns = ['chBtn0','chBtn1','chBtn2','chBtn3','chBtn4'];
+            let activeIdx = 0;
+            for (let i=0; i<chapters.length; i++) {
+                if (tutorialAnim.currentTime >= chapters[i]) activeIdx = i;
+            }
+            btns.forEach((id, i) => {
+                const btn = document.getElementById(id);
+                if (btn) btn.className = i === activeIdx ?
+                    "tut-chapter-btn text-[10px] px-3 py-1.5 rounded-full bg-cyan-500 text-slate-950 font-black border border-cyan-400 transition" :
+                    "tut-chapter-btn text-[10px] px-3 py-1.5 rounded-full bg-slate-950 text-slate-400 border border-slate-800 transition";
+            });
+        }
+
+        function togglePlayTutorial() {
+            tutorialAnim.isPlaying = !tutorialAnim.isPlaying;
+            const btn = document.getElementById('tutorialPlayBtn');
+            if (tutorialAnim.isPlaying) {
+                btn.innerHTML = '<i class="fa-solid fa-pause text-lg text-cyan-400"></i>';
+                tutorialAnim.lastTimestamp = 0;
+                tutorialAnim.animFrameId = requestAnimationFrame(tutorialAnimationLoop);
+            } else {
+                btn.innerHTML = '<i class="fa-solid fa-play text-lg"></i>';
+                if (tutorialAnim.animFrameId) cancelAnimationFrame(tutorialAnim.animFrameId);
+            }
+        }
+
+        function restartTutorial() {
+            tutorialAnim.currentTime = 0;
+            tutorialAnim.ship = { x: tWidth/2, y: tHeight*0.8, targetX: tWidth/2, targetY: tHeight*0.8, beam: 'green' };
+            tutorialAnim.specimens = [];
+            tutorialAnim.particles = [];
+            tutorialAnim.overlayText = '';
+            if (!tutorialAnim.isPlaying) togglePlayTutorial();
+            else {
+                tutorialAnim.lastTimestamp = 0;
+            }
+        }
+
+        function tutorialJumpTo(sec) {
+            tutorialAnim.currentTime = sec;
+            tutorialAnim.specimens = [];
+            tutorialAnim.particles = [];
+            tutorialAnim.overlayText = '';
+        }
+
+        function handleTutorialProgressBarClick(e) {
+            const bar = document.getElementById('tutProgBar');
+            const rect = bar.getBoundingClientRect();
+            const pct = (e.clientX - rect.left) / rect.width;
+            tutorialAnim.currentTime = pct * tutorialAnim.duration;
+            tutorialAnim.specimens = [];
+            tutorialAnim.particles = [];
+        }
+
+        function openTutorial() {
+            document.getElementById('tutorialModal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+            resizeTutorialCanvas();
+            tutorialAnim.ship = { x: tWidth/2, y: tHeight*0.8, targetX: tWidth/2, targetY: tHeight*0.8, beam: 'green' };
+            tutorialAnim.currentTime = 0;
+            tutorialAnim.isPlaying = false;
+            document.getElementById('tutorialPlayBtn').innerHTML = '<i class="fa-solid fa-play text-lg"></i>';
+            drawTutorialFrame();
+            updateTutorialUI();
+        }
+
+        function closeTutorial() {
+            document.getElementById('tutorialModal').classList.add('hidden');
+            document.body.style.overflow = '';
+            if (tutorialAnim.isPlaying) togglePlayTutorial();
+        }
+
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTutorial(); });
+        document.getElementById('tutorialModal').addEventListener('click', function(e) { if (e.target === this) closeTutorial(); });
+    </script>
+
+    <script>
+        // ---------- GAME ENGINE (unchanged from original) ----------
+        let gameState = { level: 1, score: 0, lives: 3, isPaused: false, isPlaying: false, harvestCount: 0, neededToAdvance: [8,12,16], spawnTimer: null, spawnSpeed: [1500,1000,600], beamMode: 'green', crashedSpecimens: [] };
+        const canvas = document.getElementById('physicsCanvas');
+        const ctx = canvas.getContext('2d');
+        let canvasWidth, canvasHeight, gridOffsetY=0, entities=[], particles=[], player={x:0,y:0,radius:25,targetX:0,targetY:0,pulseRadius:0,speed:0.18};
+
+        function resizeCanvas(){if(!canvas.parentElement)return;const r=canvas.parentElement.getBoundingClientRect();canvas.width=r.width;canvas.height=r.height;canvasWidth=canvas.width;canvasHeight=canvas.height;if(player.x===0&&player.y===0){player.x=canvasWidth/2;player.y=canvasHeight*0.8;player.targetX=player.x;player.targetY=player.y;}}
+        window.addEventListener('resize',resizeCanvas);resizeCanvas();
+
+        function getSpecimenCorrectBeam(s){const l=gameState.level;if(l===1)return s.legStatus==='none'?'green':'blue';if(l===2)return s.legStatus==='none'?(s.category==='unsegmented'?'green':'blue'):(s.legStatus==='3pairs'?'green':'blue');return(s.legStatus==='none'||s.legStatus==='3pairs')?'green':'blue';}
+
+        function toggleSound(){const m=sound.toggleMute();const icon=document.getElementById('soundIcon');const pIcon=document.getElementById('pauseSoundIcon');const pText=document.getElementById('pauseSoundText');if(m){icon.className='fa-solid fa-volume-xmark text-red-500';if(pIcon)pIcon.className='fa-solid fa-volume-xmark text-red-400';if(pText)pText.innerText='Unmute Audio';}else{icon.className='fa-solid fa-volume-high text-cyan-400';if(pIcon)pIcon.className='fa-solid fa-volume-high';if(pText)pText.innerText='Mute Audio';}}
+
+        function switchScreen(id){['startScreen','gameScreen','endScreen'].forEach(i=>document.getElementById(i).classList.toggle('hide-screen',i!==id));}
+
+        function startGame(){gameState.level=1;gameState.score=0;gameState.lives=3;gameState.isPaused=false;gameState.isPlaying=true;gameState.harvestCount=0;gameState.crashedSpecimens=[];entities=[];particles=[];updateLivesUI();configureLevelParameters();switchScreen('gameScreen');setTimeout(resizeCanvas,60);sound.init();sound.startBGM();initSpawner();canvas.addEventListener('mousemove',handleMouseMove);canvas.addEventListener('touchmove',handleTouchMove,{passive:false});canvas.addEventListener('mousedown',togglePolarizationField);canvas.addEventListener('touchstart',togglePolarizationField,{passive:true});window.addEventListener('keydown',handleGlobalKeydown);requestAnimationFrame(gamePhysicsLoop);}
+        function handleGlobalKeydown(e){if(e.code==='Space'){e.preventDefault();togglePolarizationField();}}
+        function togglePolarizationField(){if(gameState.isPaused||!gameState.isPlaying)return;gameState.beamMode=gameState.beamMode==='green'?'blue':'green';updateActiveBeamIndicator();}
+        function handleMouseMove(e){const r=canvas.getBoundingClientRect();player.targetX=e.clientX-r.left;player.targetY=e.clientY-r.top;}
+        function handleTouchMove(e){e.preventDefault();const r=canvas.getBoundingClientRect();if(e.touches.length>0){player.targetX=e.touches[0].clientX-r.left;player.targetY=e.touches[0].clientY-r.top;}}
+
+        function configureLevelParameters(){document.getElementById('gameLevelBadge').innerText=`LEVEL ${gameState.level}`;const d=document.getElementById('levelDirectivesText');if(gameState.level===1)d.innerHTML="<strong>Level 1: Legs Separation.</strong> Drift speed is low. Green = No Legs. Blue = Has Legs!";else if(gameState.level===2)d.innerHTML="<strong>Level 2: Structural Divisions.</strong> Speed is doubled! Green = Unsegmented OR 3 pairs. Blue = Segmented OR >3 pairs!";else d.innerHTML="<strong>Level 3: Master Turbulence.</strong> Speed is critical! Green = Legless OR 3 Pairs. Blue = Arthropods (>3 Pairs)";updateSpeedHUDStats();updateActiveBeamIndicator();updateHUDStats();}
+        function updateSpeedHUDStats(){const lm=[1.0,1.7,2.6][gameState.level-1];const tg=gameState.neededToAdvance[gameState.level-1];const ip=gameState.harvestCount/tg;const ps=Math.round(ip*40);const tv=(lm*(1+ip*0.4)).toFixed(1);document.getElementById('hudSpeedMultiplier').innerText=`${lm.toFixed(1)}x`;document.getElementById('hudIntraAcceleration').innerText=`+${ps}%`;const tl=document.getElementById('hudTotalVelocity');tl.innerText=`${tv}x`;tl.className=tv<1.5?"text-emerald-400 font-bold":tv<2.5?"text-yellow-400 font-bold":"text-red-400 font-bold animate-pulse";}
+        function updateActiveBeamIndicator(){const badge=document.getElementById('activeFilterBadge');const label=document.getElementById('filterLabel');if(gameState.beamMode==='green'){badge.className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 transition-all duration-200 glow-emerald";label.innerText=gameState.level===1?"EMERALD [NO LEGS]":gameState.level===2?"EMERALD [UNSEGMENTED / 3 PAIRS]":"EMERALD [LEGLESS / INSECTS]";}else{badge.className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-blue-500/15 border border-blue-500/40 text-blue-300 transition-all duration-200 glow-blue";label.innerText=gameState.level===1?"BLUE [WITH LEGS]":gameState.level===2?"BLUE [SEGMENTED / >3 PAIRS]":"BLUE [ARTHROPODS]";}}
+        function initSpawner(){if(gameState.spawnTimer)clearInterval(gameState.spawnTimer);const rate=gameState.spawnSpeed[gameState.level-1];gameState.spawnTimer=setInterval(()=>{if(!gameState.isPaused&&gameState.isPlaying){entities.push(new SpecimenEntity(ALL_SPECIMENS[Math.floor(Math.random()*ALL_SPECIMENS.length)]));}},rate);}
+        function updateHUDStats(){const t=gameState.neededToAdvance[gameState.level-1];document.getElementById('scoreText').innerText=String(gameState.score).padStart(4,'0')+" PTS";document.getElementById('harvestCounter').innerText=`${gameState.harvestCount}/${t}`;}
+        function updateLivesUI(){for(let i=1;i<=3;i++){const h=document.getElementById(`life${i}`);if(i<=gameState.lives){h.className="text-red-500 text-lg scale-100 transition duration-300 transform inline-block";h.innerHTML='<i class="fa-solid fa-heart"></i>';}else{h.className="text-slate-700 text-lg scale-75 transition duration-300 transform inline-block";h.innerHTML='<i class="fa-regular fa-heart"></i>';}}}
+        function triggerFlash(success,text){const banner=document.getElementById('canvasFlash');const label=document.getElementById('canvasFlashText');banner.classList.remove('opacity-0','-translate-y-2');banner.classList.add('opacity-100','translate-y-0');label.className=success?"px-4 py-1.5 rounded-full text-xs font-black bg-emerald-950 border border-emerald-500 text-emerald-300 shadow-lg glow-emerald":"px-4 py-1.5 rounded-full text-xs font-black bg-red-950 border border-red-500 text-red-300 shadow-lg glow-red";label.innerHTML=success?`🧬 Collected: ${text}`:`💥 Shield Clash: ${text}`;setTimeout(()=>{banner.classList.remove('opacity-100','translate-y-0');banner.classList.add('opacity-0','-translate-y-2');},1200);}
+        function progressLevel(){if(gameState.level<3){gameState.level++;gameState.harvestCount=0;sound.playLevelUpSound();sound.startBGM();const banner=document.getElementById('canvasFlash');const label=document.getElementById('canvasFlashText');label.className="px-8 py-3 rounded-xl text-xs md:text-sm font-black bg-amber-950 border-2 border-amber-500 text-amber-300 shadow-2xl glow-amber animate-bounce uppercase";label.innerHTML=`⚠️ Stage ${gameState.level} Activated! VELOCITY BOOSTED!`;banner.classList.remove('opacity-0','-translate-y-2');banner.classList.add('opacity-100','translate-y-0');configureLevelParameters();initSpawner();setTimeout(()=>{banner.classList.remove('opacity-100','translate-y-0');banner.classList.add('opacity-0','-translate-y-2');},2500);}else{endGame(true);}}
+
+        class SpecimenEntity{constructor(data){this.name=data.name;this.icon=data.icon;this.category=data.category;this.legStatus=data.legStatus;this.info=data.info;this.x=Math.random()*(canvasWidth-70)+35;this.y=-35;this.radius=22;this.rotation=0;const lm=[1.0,1.7,2.6][gameState.level-1];const tg=gameState.neededToAdvance[gameState.level-1];const ip=gameState.harvestCount/tg;const psb=1+ip*0.4;const fsm=lm*psb;if(this.legStatus==='none'){this.vx=(Math.random()-0.5)*0.8;this.vy=(0.9+Math.random()*0.5)*fsm;this.movementStyle='glide';}else if(this.legStatus==='3pairs'){this.vx=(Math.random()-0.5)*2.5;this.vy=(1.3+Math.random()*0.7)*fsm;this.movementStyle='zip';}else{this.vx=(Math.random()-0.5)*3.5;this.vy=(1.1+Math.random()*0.9)*fsm;this.movementStyle='scramble';}this.pulseTime=Math.random()*100;}update(){this.pulseTime+=0.05;if(this.movementStyle==='glide'){this.x+=Math.sin(this.pulseTime)*0.6;this.y+=this.vy;this.rotation=Math.sin(this.pulseTime)*0.12;}else if(this.movementStyle==='zip'){this.x+=Math.sin(this.pulseTime*2.5)*2.2;this.y+=this.vy;this.rotation=Math.sin(this.pulseTime*3)*0.4;}else{if(Math.random()<0.04)this.vx=(Math.random()-0.5)*4.5;this.x+=this.vx;this.y+=this.vy;this.rotation+=this.vx*0.06;}if(this.x<this.radius){this.x=this.radius;this.vx*=-1;}else if(this.x>canvasWidth-this.radius){this.x=canvasWidth-this.radius;this.vx*=-1;}}draw(){ctx.save();ctx.translate(this.x,this.y);ctx.rotate(this.rotation);const cb=getSpecimenCorrectBeam(this);ctx.beginPath();ctx.arc(0,0,this.radius+6,0,Math.PI*2);ctx.strokeStyle=cb==='green'?'rgba(16,185,129,0.45)':'rgba(59,130,246,0.45)';ctx.shadowColor=cb==='green'?'rgba(16,185,129,0.65)':'rgba(59,130,246,0.65)';ctx.lineWidth=2.5;ctx.shadowBlur=12;ctx.stroke();ctx.beginPath();ctx.arc(0,0,this.radius,0,Math.PI*2);ctx.fillStyle='#0f1422';ctx.shadowBlur=0;ctx.fill();ctx.strokeStyle='#475569';ctx.lineWidth=1;ctx.stroke();ctx.font="22px 'Inter'";ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(this.icon,0,1);ctx.font="8px 'Fredoka'";ctx.fillStyle='#94a3b8';ctx.fillText(this.name,0,this.radius-3);ctx.restore();}}
+        class VisualParticle{constructor(x,y,color){this.x=x;this.y=y;this.vx=(Math.random()-0.5)*6;this.vy=(Math.random()-0.5)*6;this.radius=Math.random()*3+1;this.color=color;this.life=1.0;this.decay=Math.random()*0.05+0.025;}update(){this.x+=this.vx;this.y+=this.vy;this.life-=this.decay;}draw(){ctx.save();ctx.globalAlpha=this.life;ctx.beginPath();ctx.arc(this.x,this.y,this.radius,0,Math.PI*2);ctx.fillStyle=this.color;ctx.shadowColor=this.color;ctx.shadowBlur=10;ctx.fill();ctx.restore();}}
+        function gamePhysicsLoop(){if(!gameState.isPlaying)return;if(!gameState.isPaused){ctx.fillStyle='#060911';ctx.fillRect(0,0,canvasWidth,canvasHeight);const sv=0.5+gameState.level*1.5;gridOffsetY=(gridOffsetY+sv)%40;ctx.strokeStyle='#0e1424';ctx.lineWidth=1;for(let i=0;i<canvasWidth;i+=40){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,canvasHeight);ctx.stroke();}for(let j=gridOffsetY;j<canvasHeight;j+=40){ctx.beginPath();ctx.moveTo(0,j);ctx.lineTo(canvasWidth,j);ctx.stroke();}player.x+=(player.targetX-player.x)*player.speed;player.y+=(player.targetY-player.y)*player.speed;player.pulseRadius=(player.pulseRadius+1.25)%40;ctx.save();ctx.beginPath();ctx.arc(player.x,player.y,player.radius+player.pulseRadius,0,Math.PI*2);ctx.globalAlpha=(40-player.pulseRadius)/40;ctx.strokeStyle=gameState.beamMode==='green'?'#10b981':'#3b82f6';ctx.fillStyle=gameState.beamMode==='green'?'rgba(16,185,129,0.05)':'rgba(59,130,246,0.05)';ctx.lineWidth=2;ctx.stroke();ctx.fill();ctx.restore();ctx.save();ctx.beginPath();ctx.arc(player.x,player.y,player.radius,0,Math.PI*2);ctx.fillStyle='#1e1b4b';ctx.strokeStyle=gameState.beamMode==='green'?'#10b981':'#3b82f6';ctx.lineWidth=3;ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=12;ctx.fill();ctx.stroke();ctx.font='16px "Font Awesome 6 Free"';ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('\uf0e7',player.x,player.y);ctx.restore();for(let i=entities.length-1;i>=0;i--){const ent=entities[i];ent.update();ent.draw();if(ent.y>canvasHeight+35){entities.splice(i,1);continue;}const dx=ent.x-player.x,dy=ent.y-player.y,dist=Math.hypot(dx,dy);if(dist<player.radius+ent.radius){const req=getSpecimenCorrectBeam(ent);if(gameState.beamMode===req){sound.playHarvestSound();triggerFlash(true,ent.name);gameState.score+=25*gameState.level;gameState.harvestCount++;const pc=req==='green'?'#10b981':'#3b82f6';for(let p=0;p<12;p++)particles.push(new VisualParticle(ent.x,ent.y,pc));entities.splice(i,1);updateHUDStats();updateSpeedHUDStats();if(gameState.harvestCount>=gameState.neededToAdvance[gameState.level-1])progressLevel();}else{sound.playCrashSound();triggerFlash(false,ent.name);gameState.lives--;updateLivesUI();if(!gameState.crashedSpecimens.some(cs=>cs.name===ent.name))gameState.crashedSpecimens.push(ent);for(let p=0;p<18;p++)particles.push(new VisualParticle(ent.x,ent.y,'#ef4444'));entities.splice(i,1);if(gameState.lives<=0)endGame(false);}}}for(let i=particles.length-1;i>=0;i--){const pt=particles[i];pt.update();pt.draw();if(pt.life<=0)particles.splice(i,1);}}requestAnimationFrame(gamePhysicsLoop);}
+        function pauseGame(){gameState.isPaused=true;document.getElementById('pauseModal').classList.remove('hidden');}
+        function resumeGame(){gameState.isPaused=false;document.getElementById('pauseModal').classList.add('hidden');}
+        function abortToMenu(){gameState.isPaused=false;gameState.isPlaying=false;if(gameState.spawnTimer)clearInterval(gameState.spawnTimer);document.getElementById('pauseModal').classList.add('hidden');sound.stopBGM();switchScreen('startScreen');}
+        function endGame(isVictory){gameState.isPlaying=false;if(gameState.spawnTimer)clearInterval(gameState.spawnTimer);sound.stopBGM();switchScreen('endScreen');document.getElementById('endScoreVal').innerText=`${gameState.score} PTS`;document.getElementById('endLevelVal').innerText=`LEVEL ${gameState.level}`;const eic=document.getElementById('endIconContainer'),et=document.getElementById('endTitle'),es=document.getElementById('endSubtitle'),er=document.getElementById('endReportText'),ms=document.getElementById('mistakesSection'),ml=document.getElementById('mistakesList');if(isVictory){sound.playLevelUpSound();eic.innerHTML='🏆';eic.className="w-20 h-20 rounded-full bg-yellow-500/10 border-2 border-yellow-500 text-yellow-400 flex items-center justify-center text-4xl mb-4 animate-bounce";et.innerText="Master Biosphere Director!";es.innerText="You successfully navigated hyper-velocity vectors to accurately categorize all invertebrates.";er.innerHTML="🏆 **Exemplary achievement!** You maintained perfect focus on Figure 1.1 classification keys despite extreme speed acceleration.";}else{sound.playGameOverSound();eic.innerHTML='👾';eic.className="w-20 h-20 rounded-full bg-red-500/10 border-2 border-red-500 text-red-500 flex items-center justify-center text-4xl mb-4";et.innerText="Reactor Shield Collapsed";es.innerText="The harvester probe velocity surpassed your active polarization reflex times.";er.innerHTML="Remember: Invertebrate physical characteristics are divided by **Legs** (With vs Without). Legless bodies are further classified by **Segmentation** (Segmented vs Unsegmented).";}if(gameState.crashedSpecimens.length>0){ms.classList.remove('hidden');ml.innerHTML='';gameState.crashedSpecimens.forEach(spec=>{const item=document.createElement('div');item.className="bg-slate-900 border border-slate-800 p-2 rounded-lg flex items-center justify-between text-[11px] text-slate-300";let sub=spec.legStatus==='none'?`Legless (${spec.category==='unsegmented'?'Unsegmented body':'Segmented body'})`:`Legged (${spec.legStatus==='3pairs'?'Three pairs':'More than three pairs'})`;item.innerHTML=`<div class="flex items-center gap-2"><span class="text-lg">${spec.icon}</span><div class="text-left"><h5 class="font-bold text-white">${spec.name}</h5><p class="text-[10px] text-slate-400">${spec.info}</p></div></div><div class="text-right text-[10px] font-bold text-indigo-400 uppercase tracking-wider font-mono pl-2">${sub}</div>`;ml.appendChild(item);});}else ms.classList.add('hidden');}
+    </script>
+</body>
+</html>
